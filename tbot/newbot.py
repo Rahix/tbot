@@ -7,8 +7,9 @@ import os
 import pathlib
 import string
 import sys
+import types
 import typing
-from typing import Iterable, List, Optional, Sequence
+from typing import Dict, Iterable, List, Optional, Sequence
 
 if typing.TYPE_CHECKING:
     import tbot
@@ -37,6 +38,38 @@ def run_testcase(testcase: str) -> None:
         raise AttributeError(f"`{module_name}` does not contain `{function_name}()`")
 
     getattr(module, function_name)()
+
+
+def collect_flags(modules: Iterable[types.ModuleType]) -> Dict[str, str]:
+    """
+    Flags documented in the ``FLAGS`` dictionaries of ``modules``.
+
+    :param modules: modules to look at, e.g. ``sys.modules.values()``
+    :returns: flag name and description, later modules win; dictionaries
+        that do not map strings to strings are left out
+    """
+    flags: Dict[str, str] = {}
+    for module in modules:
+        module_flags = getattr(module, "FLAGS", None)
+        # other modules have a FLAGS too, e.g. re._parser maps letters to ints
+        if isinstance(module_flags, dict) and all(
+            isinstance(k, str) and isinstance(v, str) for k, v in module_flags.items()
+        ):
+            flags.update(module_flags)
+    return flags
+
+
+def list_flags(testcases: Sequence[str]) -> None:
+    """Print the flags of the loaded modules and of the ``testcases`` modules."""
+    import tbot.log
+
+    for testcase in testcases:
+        importlib.import_module(testcase.rsplit(".", 1)[0])
+
+    flags = collect_flags(list(sys.modules.values()))
+    width = max((len(name) for name in flags), default=0)
+    for name, description in sorted(flags.items()):
+        tbot.log.message(tbot.log.c(name.ljust(width)).blue + ": " + description)
 
 
 def complete_module(cur: str) -> Iterable[str]:
@@ -158,6 +191,13 @@ def build_parser() -> argparse.ArgumentParser:
     )
 
     parser.add_argument(
+        "--list-flags",
+        action="store_true",
+        default=False,
+        help="list the flags of the loaded config and testcase modules and exit",
+    )
+
+    parser.add_argument(
         "-k",
         "--keep-alive",
         dest="keep_alive",
@@ -267,6 +307,11 @@ def main(argv: Optional[Sequence[str]] = None) -> None:
         load_config(args.board, tbot.ctx)
     for config in args.config:
         load_config(config, tbot.ctx)
+
+    if args.list_flags:
+        list_flags(args.testcase)
+        tbot.log_event.tbot_end(True)
+        return
 
     try:
         with tbot.ctx:

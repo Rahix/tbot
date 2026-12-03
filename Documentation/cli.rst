@@ -39,6 +39,7 @@ document here serves as a reference documentation.
      -C WORKDIR            use WORKDIR as working directory instead of the current directory.
      -c CONFIG, --config CONFIG
      -f FLAG               set a user defined flag to change testcase behaviour
+     --list-flags          list the flags of the loaded config and testcase modules and exit
      -k, --keep-alive      keep machines alive for later tests to reacquire them
      -v                    increase the verbosity
      -q                    decrease the verbosity
@@ -95,6 +96,25 @@ this:
        bootargs += " loglevel=7"
 
    uboot.env("bootargs", bootargs)
+
+A module can document the flags it reads in a dictionary ``FLAGS``, flag name
+to description:
+
+.. code-block:: python
+
+   FLAGS = {
+       "boot-nfs": "boot with the root filesystem over NFS",
+       "silent-boot": "do not raise the kernel log level",
+   }
+
+``newbot --list-flags`` loads the configuration given with ``-c`` and the
+modules of the testcases given on the commandline (without running them), and
+lists the flags of all ``FLAGS`` dictionaries in the modules loaded by then,
+including the ones the configuration imports:
+
+.. code-block:: shell-session
+
+   $ newbot -c config.my_config --list-flags tc.boot.nfs_boot
 
 ``-k`` Keep Alive
 -----------------
